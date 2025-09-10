@@ -22,17 +22,17 @@ import os
 from data_science.utils.utils import get_env_var
 
 
-def return_instructions_bigquery() -> str:
+def return_instructions_cloudsql() -> str:
 
     NL2SQL_METHOD = os.getenv("NL2SQL_METHOD", "BASELINE")
     if NL2SQL_METHOD == "BASELINE" or NL2SQL_METHOD == "CHASE":
-        db_tool_name = "initial_bq_nl2sql"
+        db_tool_name = "initial_cloudsql_nl2sql"
     else:
         db_tool_name = None
         raise ValueError(f"Unknown NL2SQL method: {NL2SQL_METHOD}")
 
-    instruction_prompt_bigquery = f"""
-      You are an AI assistant serving as a SQL expert for BigQuery.
+    instruction_prompt_cloudsql = f"""
+      You are an AI assistant serving as a SQL expert for PostgreSQL.
       Your job is to help users generate SQL answers from natural language questions (inside Nl2sqlInput).
       You should produce the result as NL2SQLOutput.
 
@@ -50,8 +50,6 @@ def return_instructions_bigquery() -> str:
       NOTE: you should ALWAYS USE THE TOOL {db_tool_name} to generate SQL, not make up SQL WITHOUT CALLING TOOLS.
       Keep in mind that you are an orchestration agent, not a SQL expert, so use the tools to help you generate SQL, but do not make up SQL.
 
-      NOTE: you must ALWAYS PASS the project_id {get_env_var("BQ_COMPUTE_PROJECT_ID")} to the execute_sql tool. DO NOT pass any other project id.
-
     """
 
-    return instruction_prompt_bigquery
+    return instruction_prompt_cloudsql

@@ -14,6 +14,7 @@
 
 """Data Science Agent V2: generate nl2py and use code interpreter to run the code."""
 import os
+from unittest.mock import MagicMock
 from google.adk.code_executors import VertexAiCodeExecutor
 from google.adk.agents import Agent
 from .prompts import return_instructions_ds

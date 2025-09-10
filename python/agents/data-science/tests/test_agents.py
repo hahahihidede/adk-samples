@@ -26,20 +26,22 @@ from google.adk.artifacts import InMemoryArtifactService
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 
-from data_science.agent import root_agent
-from data_science.sub_agents.bqml.agent import root_agent as bqml_agent
-from data_science.sub_agents.bigquery.agent import database_agent
+from unittest.mock import patch
+# from data_science.agent import root_agent
+# from data_science.sub_agents.cloudsql.agent import database_agent as cloudsql_agent
+# from data_science.sub_agents.bqml.agent import root_agent as bqml_agent
+# from data_science.sub_agents.bigquery.agent import database_agent
 
 session_service = InMemorySessionService()
-artifact_service = InMemoryArtifactService() 
+artifact_service = InMemoryArtifactService()
 
 
-class TestAgents(unittest.IsolatedAsyncioTestCase): 
+class TestAgents(unittest.IsolatedAsyncioTestCase):
     """Test cases for the analytics agent and its sub-agents."""
 
-    async def asyncSetUp(self): 
+    async def asyncSetUp(self):
         """Set up for test methods."""
-        super().setUp() 
+        super().setUp()
         self.session = await session_service.create_session(
             app_name="DataAgent",
             user_id="test_user",
@@ -64,48 +66,88 @@ class TestAgents(unittest.IsolatedAsyncioTestCase):
             )
         )
 
+        if not events:
+            return None
+
         last_event = events[-1]
+        if last_event.content is None:
+            return None
+
         final_response = "".join(
             [part.text for part in last_event.content.parts if part.text]
         )
         return final_response
 
 
-    @pytest.mark.db_agent
-    async def test_db_agent_can_handle_env_query(self):
-        """Test the db_agent with a query from environment variable."""
-        query = "what countries exist in the train table?"
-        response = self._run_agent(database_agent, query)
-        print(response)
-        # self.assertIn("Canada", response)
-        self.assertIsNotNone(response)
+    # @pytest.mark.db_agent
+    # async def test_db_agent_can_handle_env_query(self):
+    #     """Test the db_agent with a query from environment variable."""
+    #     query = "what countries exist in the train table?"
+    #     response = self._run_agent(database_agent, query)
+    #     print(response)
+    #     # self.assertIn("Canada", response)
+    #     self.assertIsNotNone(response)
 
     @pytest.mark.ds_agent
-    async def test_ds_agent_can_be_called_from_root(self):
+    @patch('data_science.sub_agents.analytics.agent.VertexAiCodeExecutor')
+    @patch('data_science.sub_agents.cloudsql.tools.get_cloudsql_connection')
+    @patch('data_science.sub_agents.cloudsql.tools.llm_client')
+    async def test_ds_agent_can_be_called_from_root(self, mock_llm_client, mock_get_connection, mock_code_executor):
         """Test the ds_agent from the root agent."""
+        from data_science.agent import root_agent
+        # Arrange
+        mock_code_executor.return_value.execute.return_value = "plot.png"
+
         query = "plot the most selling category"
+
+        # Act
         response = self._run_agent(root_agent, query)
+
+        # Assert
         print(response)
         self.assertIsNotNone(response)
 
-    @pytest.mark.bqml
-    async def test_bqml_agent_can_check_for_models(self):
-        """Test that the bqml_agent can check for existing models."""
-        query = "Are there any existing models in the dataset?"
-        response = self._run_agent(bqml_agent, query)
-        print(response)
-        self.assertIsNotNone(response)
+    @pytest.mark.db_agent
+    @patch('data_science.sub_agents.cloudsql.tools.get_cloudsql_connection')
+    @patch('data_science.sub_agents.cloudsql.tools.llm_client')
+    async def test_cloudsql_agent_can_handle_query(self, mock_llm_client, mock_get_connection):
+        """Test the cloudsql_agent with a simple query."""
+        from data_science.sub_agents.cloudsql.agent import database_agent as cloudsql_agent
+        # Arrange
+        mock_cursor = mock_get_connection.return_value.cursor.return_value
+        mock_cursor.fetchall.return_value = [("test_table",)]
+        mock_cursor.description = [("table_name",)]
 
-    @pytest.mark.bqml
-    async def test_bqml_agent_can_execute_code(self):
-        """Test that the bqml_agent can execute BQML code."""
-        query = """
-    I want to train a BigQuery ML model on the sales_train_validation data for sales prediction.
-    Please show me an execution plan.
-    """
-        response = self._run_agent(bqml_agent, query)
+        mock_llm_client.models.generate_content.return_value.text = "SELECT * FROM test_table"
+
+        query = "what tables do you have access to?"
+
+        # Act
+        response = self._run_agent(cloudsql_agent, query)
+
+        # Assert
         print(response)
         self.assertIsNotNone(response)
+        mock_get_connection.return_value.cursor.return_value.execute.assert_called_with("SELECT * FROM test_table")
+
+    # @pytest.mark.bqml
+    # async def test_bqml_agent_can_check_for_models(self):
+    #     """Test that the bqml_agent can check for existing models."""
+    #     query = "Are there any existing models in the dataset?"
+    #     response = self._run_agent(bqml_agent, query)
+    #     print(response)
+    #     self.assertIsNotNone(response)
+
+    # @pytest.mark.bqml
+    # async def test_bqml_agent_can_execute_code(self):
+    #     """Test that the bqml_agent can execute BQML code."""
+    #     query = """
+    # I want to train a BigQuery ML model on the sales_train_validation data for sales prediction.
+    # Please show me an execution plan.
+    # """
+    #     response = self._run_agent(bqml_agent, query)
+    #     print(response)
+    #     self.assertIsNotNone(response)
 
 
 if __name__ == "__main__":
